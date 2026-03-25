@@ -154,14 +154,53 @@ Rules:
                 st.markdown(f"_{c['back']}_")
                 st.markdown("---")
 
-        # Export
+        # Export options
+        st.markdown("### 💾 Export Flashcards")
+        exp_col1, exp_col2, exp_col3 = st.columns(3)
+
+        # TXT export
         export_text = "\n\n".join([f"Q: {c['front']}\nA: {c['back']}" for c in cards])
-        st.download_button(
-            "💾 Export Flashcards (.txt)",
-            data=export_text,
-            file_name="flashcards.txt",
-            mime="text/plain",
-        )
+        with exp_col1:
+            st.download_button(
+                "📄 Export as TXT",
+                data=export_text,
+                file_name="flashcards.txt",
+                mime="text/plain",
+                use_container_width=True,
+            )
+
+        # CSV export (Anki/Quizlet compatible)
+        import csv
+        import io
+        csv_buffer = io.StringIO()
+        writer = csv.writer(csv_buffer)
+        writer.writerow(["Front", "Back"])
+        for c in cards:
+            writer.writerow([c["front"], c["back"]])
+        csv_data = csv_buffer.getvalue()
+
+        with exp_col2:
+            st.download_button(
+                "📊 Export as CSV",
+                data=csv_data,
+                file_name="flashcards.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+
+        # JSON export
+        import json as json_mod
+        json_data = json_mod.dumps({"flashcards": cards}, indent=2)
+        with exp_col3:
+            st.download_button(
+                "🔧 Export as JSON",
+                data=json_data,
+                file_name="flashcards.json",
+                mime="application/json",
+                use_container_width=True,
+            )
+
+        st.caption("💡 CSV format is compatible with Anki and Quizlet for import.")
 
 else:
     st.info("👆 Upload or paste your study material above to get started.")
