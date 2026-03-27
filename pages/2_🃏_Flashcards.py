@@ -91,6 +91,7 @@ Rules:
 
             if result and "flashcards" in result:
                 st.session_state["flashcards"] = result["flashcards"]
+                st.session_state["card_ratings"] = {}
 
     # ─── Display Flashcards ───
     if "flashcards" in st.session_state:
@@ -104,6 +105,8 @@ Rules:
             st.session_state["card_index"] = 0
         if "show_answer" not in st.session_state:
             st.session_state["show_answer"] = False
+        if "card_ratings" not in st.session_state:
+            st.session_state["card_ratings"] = {}
 
         idx = st.session_state["card_index"]
         card = cards[idx]
@@ -111,6 +114,12 @@ Rules:
         # Progress
         st.progress((idx + 1) / len(cards))
         st.markdown(f"**Card {idx + 1} of {len(cards)}**")
+
+        # Show rating badge if this card was already rated
+        if idx in st.session_state["card_ratings"]:
+            rating = st.session_state["card_ratings"][idx]
+            rating_emoji = {"hard": "😰 Hard", "medium": "🤔 Medium", "easy": "😎 Easy"}
+            st.caption(f"Previously rated: {rating_emoji.get(rating, rating)}")
 
         # Question
         st.markdown(f'<p class="card-label card-label-q">FRONT</p>', unsafe_allow_html=True)
@@ -126,6 +135,33 @@ Rules:
             st.markdown(f'<p class="card-label card-label-a">BACK</p>', unsafe_allow_html=True)
             st.markdown(f'<div class="flashcard flashcard-a">{card["back"]}</div>', unsafe_allow_html=True)
 
+        # Difficulty rating (only shows when answer is visible)
+        if st.session_state["show_answer"]:
+            st.markdown("**How well did you know this?**")
+            diff_col1, diff_col2, diff_col3 = st.columns(3)
+
+            with diff_col1:
+                if st.button("😰 Hard", use_container_width=True, key=f"hard_{idx}"):
+                    st.session_state["card_ratings"][idx] = "hard"
+                    if idx < len(cards) - 1:
+                        st.session_state["card_index"] = idx + 1
+                        st.session_state["show_answer"] = False
+                        st.rerun()
+            with diff_col2:
+                if st.button("🤔 Medium", use_container_width=True, key=f"med_{idx}"):
+                    st.session_state["card_ratings"][idx] = "medium"
+                    if idx < len(cards) - 1:
+                        st.session_state["card_index"] = idx + 1
+                        st.session_state["show_answer"] = False
+                        st.rerun()
+            with diff_col3:
+                if st.button("😎 Easy", use_container_width=True, key=f"easy_{idx}"):
+                    st.session_state["card_ratings"][idx] = "easy"
+                    if idx < len(cards) - 1:
+                        st.session_state["card_index"] = idx + 1
+                        st.session_state["show_answer"] = False
+                        st.rerun()
+
         # Navigation buttons
         nav_col1, nav_col2, nav_col3 = st.columns([1, 2, 1])
         with nav_col1:
@@ -139,6 +175,7 @@ Rules:
                 random.shuffle(st.session_state["flashcards"])
                 st.session_state["card_index"] = 0
                 st.session_state["show_answer"] = False
+                st.session_state["card_ratings"] = {}
                 st.rerun()
         with nav_col3:
             if st.button("➡️ Next", use_container_width=True, disabled=(idx >= len(cards) - 1)):
@@ -153,6 +190,33 @@ Rules:
                 st.markdown(f"**{i+1}. {c['front']}**")
                 st.markdown(f"_{c['back']}_")
                 st.markdown("---")
+
+        # Study session summary
+        if st.session_state["card_ratings"]:
+            ratings = st.session_state["card_ratings"]
+            st.markdown("---")
+            st.markdown("### 📊 Study Session Summary")
+
+            hard_count = sum(1 for v in ratings.values() if v == "hard")
+            med_count = sum(1 for v in ratings.values() if v == "medium")
+            easy_count = sum(1 for v in ratings.values() if v == "easy")
+
+            rcol1, rcol2, rcol3, rcol4 = st.columns(4)
+            with rcol1:
+                st.metric("Reviewed", f"{len(ratings)}/{len(cards)}")
+            with rcol2:
+                st.metric("😰 Hard", hard_count)
+            with rcol3:
+                st.metric("🤔 Medium", med_count)
+            with rcol4:
+                st.metric("😎 Easy", easy_count)
+
+            if hard_count > 0:
+                st.warning("🔄 **Cards to review again:**")
+                for card_idx, rating in ratings.items():
+                    if rating == "hard":
+                        c = cards[card_idx]
+                        st.markdown(f"- **{c['front']}** → _{c['back']}_")
 
         # Export options
         st.markdown("### 💾 Export Flashcards")
