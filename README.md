@@ -111,6 +111,38 @@ interactive API docs at `http://localhost:8000/docs`.
 
 Create an account, upload a PDF, and the study tools unlock once indexing finishes.
 
+## Using Supabase (or Neon) instead of local Postgres
+
+The app talks to Supabase as ordinary Postgres over SQLAlchemy — it does not use
+the Supabase client SDK, so the Project URL and publishable/anon key are not used
+and do not need to be set anywhere.
+
+**1. Enable pgvector.** In the Supabase dashboard: Database → Extensions → search
+`vector` → enable. (Or run `create extension vector;` in the SQL editor.) The app
+refuses to start with a clear message if this is missing.
+
+**2. Take the pooler connection string.** Connect → *Connection string* → **Session
+pooler**, not the direct connection. Supabase's direct host resolves over IPv6
+only unless you buy the IPv4 add-on, so the direct string fails from most
+networks and from CI.
+
+**3. Adapt it for this app.** Supabase hands you a `postgresql://` URL; SQLAlchemy
+needs the psycopg driver named explicitly:
+
+```
+DATABASE_URL=postgresql+psycopg://postgres.PROJECT_REF:YOUR_DB_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
+```
+
+Change only `postgresql://` → `postgresql+psycopg://`. Leave the rest as Supabase
+gave it, substituting your database password where the placeholder sits.
+
+TLS and pooler quirks are handled automatically: remote hosts get `sslmode=require`,
+and pooled connections disable server-side prepared statements, which otherwise
+break when Supavisor hands each transaction a different backend.
+
+Neon works the same way — enable `vector`, take the pooled connection string, and
+swap in the `+psycopg` driver.
+
 ## Local development
 
 Run Postgres in Docker and the two apps on the host, so both reload on save.
@@ -143,11 +175,12 @@ cd frontend && npm install && npm run dev
 cd backend && pytest
 ```
 
-90 tests covering authentication (hashing, token expiry, identical errors for unknown
+100 tests covering authentication (hashing, token expiry, identical errors for unknown
 accounts and wrong passwords), document ownership, chunking and retrieval ranking,
 citation mapping, quota accounting, spaced-repetition scheduling, and the full study
-flow with the model stubbed. They run against a real Postgres with pgvector rather than
-an in-memory substitute, so vector queries and constraints are genuinely exercised.
+flow with the model stubbed, plus connection handling for pooled managed Postgres.
+They run against a real Postgres with pgvector rather than an in-memory substitute, so
+vector queries and constraints are genuinely exercised.
 
 CI additionally typechecks and builds the frontend and builds both images.
 
@@ -186,7 +219,7 @@ backend/
       generate.py      Cards, quizzes, summaries, plans
       quota.py         Per-user daily token accounting
       scheduling.py    Spaced-repetition intervals
-  tests/               90 tests against real Postgres
+  tests/               100 tests against real Postgres
 frontend/
   src/
     app/               Landing, auth, library, document workspace
