@@ -9,8 +9,6 @@ CARDS = [
 ]
 
 
-# ─── Materials ────────────────────────────────────────────────────────────────
-
 def test_same_content_returns_same_material_id(db):
     first = db.upsert_material("Lecture 1: Neural Networks\nSome notes.")
     second = db.upsert_material("Lecture 1: Neural Networks\nSome notes.")
@@ -34,8 +32,6 @@ def test_empty_content_rejected(db):
     with pytest.raises(ValueError):
         db.upsert_material("   ")
 
-
-# ─── Visitor isolation ────────────────────────────────────────────────────────
 
 ALICE = "alice-token"
 BOB = "bob-token"
@@ -94,15 +90,11 @@ def test_legacy_database_without_owner_key_is_migrated(db, tmp_path):
     db.reset_connection()
     db.DB_PATH = str(legacy_path)
 
-    # Pre-scoping rows land in the unowned bucket and remain readable.
     migrated = db.list_materials("")
     assert [m["title"] for m in migrated] == ["Old notes"]
 
-    # And the rebuilt table accepts owner-scoped writes.
     assert db.upsert_material("legacy content", ALICE) != migrated[0]["id"]
 
-
-# ─── Decks and cards ──────────────────────────────────────────────────────────
 
 def test_deck_round_trips_cards_in_order(db):
     material_id = db.upsert_material("notes")
@@ -124,15 +116,13 @@ def test_latest_deck_is_none_when_nothing_saved(db):
     assert db.latest_deck(db.upsert_material("notes")) is None
 
 
-# ─── Spaced repetition ────────────────────────────────────────────────────────
-
 @pytest.mark.parametrize(
     "rating,review_count,expected",
     [
         ("hard", 1, 1),
-        ("hard", 5, 1),      # hard always drags the card back to tomorrow
+        ("hard", 5, 1),
         ("medium", 1, 3),
-        ("medium", 3, 9),    # interval widens with each review
+        ("medium", 3, 9),
         ("easy", 1, 7),
         ("easy", 4, 28),
     ],
@@ -175,7 +165,7 @@ def test_rating_survives_a_reconnect(db):
     deck_id = db.save_deck(material_id, CARDS)
     db.rate_card(db.get_cards(deck_id)[0]["id"], "hard")
 
-    db.reset_connection()  # simulates the browser refresh / process restart
+    db.reset_connection()
 
     assert db.get_cards(deck_id)[0]["rating"] == "hard"
 
@@ -209,13 +199,13 @@ def test_due_cards_excludes_cards_scheduled_for_later(db):
     cards = db.get_cards(deck_id)
 
     today = date(2026, 8, 1)
-    db.rate_card(cards[0]["id"], "easy", today=today)    # due in 7 days
-    db.rate_card(cards[1]["id"], "hard", today=today)    # due tomorrow
+    db.rate_card(cards[0]["id"], "easy", today=today)
+    db.rate_card(cards[1]["id"], "hard", today=today)
 
     due_now = {c["id"] for c in db.due_cards(deck_id, today=today)}
     assert cards[0]["id"] not in due_now
     assert cards[1]["id"] not in due_now
-    assert cards[2]["id"] in due_now                      # never reviewed
+    assert cards[2]["id"] in due_now
 
     later = {c["id"] for c in db.due_cards(deck_id, today=today + timedelta(days=3))}
     assert cards[1]["id"] in later
@@ -232,8 +222,6 @@ def test_reset_clears_all_review_state(db):
     assert db.deck_stats(deck_id)["reviewed"] == 0
     assert all(c["due_date"] is None for c in db.get_cards(deck_id))
 
-
-# ─── Quiz attempts ────────────────────────────────────────────────────────────
 
 def test_quiz_history_is_newest_first(db):
     material_id = db.upsert_material("notes")
@@ -254,8 +242,6 @@ def test_quiz_history_scoped_to_its_material(db):
     assert len(db.quiz_history(mine)) == 1
     assert db.quiz_history(other) == []
 
-
-# ─── Chat ─────────────────────────────────────────────────────────────────────
 
 def test_chat_round_trips_in_openai_message_shape(db):
     material_id = db.upsert_material("notes")
@@ -279,8 +265,6 @@ def test_clearing_one_chat_leaves_others_alone(db):
     assert db.get_chat(a) == []
     assert len(db.get_chat(b)) == 1
 
-
-# ─── Study plans ──────────────────────────────────────────────────────────────
 
 def test_latest_plan_returns_the_newest(db):
     material_id = db.upsert_material("notes")

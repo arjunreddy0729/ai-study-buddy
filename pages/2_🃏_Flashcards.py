@@ -5,7 +5,9 @@
 import streamlit as st
 import json
 import sys
-sys.path.insert(0, ".")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils import get_study_material, call_openai_json, truncate_content, current_material_id
 import db
 
@@ -15,7 +17,6 @@ st.markdown("# 🃏 Flashcard Generator")
 st.markdown("Generate active recall flashcards from your study material.")
 st.markdown("---")
 
-# ─── Custom CSS for flashcards ───
 st.markdown("""
 <style>
     .flashcard {
@@ -97,8 +98,6 @@ Rules:
                 st.session_state["card_index"] = 0
                 st.session_state["show_answer"] = False
 
-    # ─── Display Flashcards ───
-    # Fall back to the most recent saved deck so a refresh doesn't lose work.
     material_id = current_material_id()
     deck_id = st.session_state.get("deck_id") or db.latest_deck(material_id)
 
@@ -110,7 +109,6 @@ Rules:
         st.markdown("---")
         st.markdown(f"### 📚 {len(cards)} Flashcards")
 
-        # Navigation
         if "card_index" not in st.session_state:
             st.session_state["card_index"] = 0
         if "show_answer" not in st.session_state:
@@ -119,21 +117,17 @@ Rules:
         idx = min(st.session_state["card_index"], len(cards) - 1)
         card = cards[idx]
 
-        # Progress
         st.progress((idx + 1) / len(cards))
         st.markdown(f"**Card {idx + 1} of {len(cards)}**")
 
-        # Show rating badge if this card was already rated
         if card["rating"]:
             rating_emoji = {"hard": "😰 Hard", "medium": "🤔 Medium", "easy": "😎 Easy"}
             due = f" · next review {card['due_date']}" if card["due_date"] else ""
             st.caption(f"Previously rated: {rating_emoji.get(card['rating'], card['rating'])}{due}")
 
-        # Question
         st.markdown(f'<p class="card-label card-label-q">FRONT</p>', unsafe_allow_html=True)
         st.markdown(f'<div class="flashcard flashcard-q">{card["front"]}</div>', unsafe_allow_html=True)
 
-        # Show/hide answer
         if st.button("🔄 Flip Card" if not st.session_state["show_answer"] else "🔄 Hide Answer",
                      use_container_width=True):
             st.session_state["show_answer"] = not st.session_state["show_answer"]
@@ -143,7 +137,6 @@ Rules:
             st.markdown(f'<p class="card-label card-label-a">BACK</p>', unsafe_allow_html=True)
             st.markdown(f'<div class="flashcard flashcard-a">{card["back"]}</div>', unsafe_allow_html=True)
 
-        # Difficulty rating (only shows when answer is visible)
         if st.session_state["show_answer"]:
             st.markdown("**How well did you know this?**")
             diff_col1, diff_col2, diff_col3 = st.columns(3)
@@ -161,7 +154,6 @@ Rules:
                         st.session_state["show_answer"] = False
                         st.rerun()
 
-        # Navigation buttons
         nav_col1, nav_col2, nav_col3 = st.columns([1, 2, 1])
         with nav_col1:
             if st.button("⬅️ Previous", use_container_width=True, disabled=(idx == 0)):
@@ -180,7 +172,6 @@ Rules:
                 st.session_state["show_answer"] = False
                 st.rerun()
 
-        # View all cards
         st.markdown("---")
         with st.expander("📋 View All Flashcards"):
             for i, c in enumerate(cards):
@@ -188,7 +179,6 @@ Rules:
                 st.markdown(f"_{c['back']}_")
                 st.markdown("---")
 
-        # Study session summary
         stats = db.deck_stats(deck_id)
         if stats["reviewed"]:
             st.markdown("---")
@@ -211,11 +201,9 @@ Rules:
                 for c in reviewed_and_due:
                     st.markdown(f"- **{c['front']}** → _{c['back']}_")
 
-        # Export options
         st.markdown("### 💾 Export Flashcards")
         exp_col1, exp_col2, exp_col3 = st.columns(3)
 
-        # TXT export
         export_text = "\n\n".join([f"Q: {c['front']}\nA: {c['back']}" for c in cards])
         with exp_col1:
             st.download_button(
@@ -226,7 +214,6 @@ Rules:
                 use_container_width=True,
             )
 
-        # CSV export (Anki/Quizlet compatible)
         import csv
         import io
         csv_buffer = io.StringIO()
@@ -245,7 +232,6 @@ Rules:
                 use_container_width=True,
             )
 
-        # JSON export — front/back plus review state, not internal row ids
         json_data = json.dumps(
             {
                 "flashcards": [

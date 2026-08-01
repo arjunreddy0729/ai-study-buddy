@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    volumes:
+      - study-buddy-data:/data
+    environment:
+      STUDY_BUDDY_DB: /data/study_buddy.db
+    restart: unless-stopped
+
+volumes:
+  study-buddy-data:

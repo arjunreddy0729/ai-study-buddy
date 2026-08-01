@@ -20,15 +20,14 @@ import os
 import sqlite3
 import threading
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-DB_PATH = os.environ.get("STUDY_BUDDY_DB", "study_buddy.db")
+_DEFAULT_DB = Path(__file__).resolve().parent / "study_buddy.db"
+DB_PATH = os.environ.get("STUDY_BUDDY_DB") or str(_DEFAULT_DB)
 
-# Streamlit reruns can touch the connection from different threads.
 _lock = threading.Lock()
 _conn = None
 
-# Rating → days until the card is due again. review_count multiplies the
-# interval so a card you keep getting right recedes into the distance.
 _BASE_INTERVALS = {"hard": 1, "medium": 3, "easy": 7}
 
 
@@ -135,11 +134,12 @@ def get_conn():
     global _conn
     with _lock:
         if _conn is None:
+            Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
             _conn = sqlite3.connect(DB_PATH, check_same_thread=False)
             _conn.row_factory = sqlite3.Row
             _conn.execute("PRAGMA foreign_keys = ON")
-            # Migrate first: SCHEMA's CREATE ... IF NOT EXISTS then fills in
-            # any indexes the rebuilt table is missing.
+            _conn.execute("PRAGMA journal_mode = WAL")
+            _conn.execute("PRAGMA busy_timeout = 5000")
             _migrate(_conn)
             _conn.executescript(SCHEMA)
             _conn.commit()
@@ -158,8 +158,6 @@ def reset_connection():
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
-
-# ─── Materials ────────────────────────────────────────────────────────────────
 
 def content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -181,7 +179,6 @@ def upsert_material(content: str, owner_key: str = "", title: str = "") -> int:
         return row["id"]
 
     if not title:
-        # First non-blank line, trimmed — good enough as a human label.
         first_line = next((ln.strip() for ln in content.splitlines() if ln.strip()), "")
         title = (first_line[:60] or "Untitled material")
 
@@ -214,8 +211,6 @@ def get_material(material_id: int, owner_key: str = "") -> dict | None:
     ).fetchone()
     return dict(row) if row else None
 
-
-# ─── Decks & cards ────────────────────────────────────────────────────────────
 
 def save_deck(material_id: int, cards: list[dict], style: str = "") -> int:
     """Persist a freshly generated deck. Returns the new deck id."""
@@ -329,8 +324,6 @@ def reset_deck_ratings(deck_id: int) -> None:
     conn.commit()
 
 
-# ─── Quiz attempts ────────────────────────────────────────────────────────────
-
 def save_quiz_attempt(
     material_id: int,
     questions: list[dict],
@@ -369,8 +362,6 @@ def quiz_history(material_id: int, limit: int = 10) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-# ─── Chat ─────────────────────────────────────────────────────────────────────
-
 def add_chat_message(material_id: int, role: str, content: str) -> int:
     conn = get_conn()
     cur = conn.execute(
@@ -396,8 +387,6 @@ def clear_chat(material_id: int) -> None:
     conn.execute("DELETE FROM chat_messages WHERE material_id = ?", (material_id,))
     conn.commit()
 
-
-# ─── Study plans ──────────────────────────────────────────────────────────────
 
 def save_plan(material_id: int, plan: dict, exam_date: str = "") -> int:
     conn = get_conn()
