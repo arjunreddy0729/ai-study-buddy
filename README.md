@@ -126,15 +126,16 @@ pooler**, not the direct connection. Supabase's direct host resolves over IPv6
 only unless you buy the IPv4 add-on, so the direct string fails from most
 networks and from CI.
 
-**3. Adapt it for this app.** Supabase hands you a `postgresql://` URL; SQLAlchemy
-needs the psycopg driver named explicitly:
+**3. Adapt it for this app.** Copy the URI Supabase shows you — do not retype the
+host from memory or from an example. Pooler hostnames differ per project and a
+wrong one fails with `ENOTFOUND tenant/user ... not found`.
 
-```
-DATABASE_URL=postgresql+psycopg://postgres.PROJECT_REF:YOUR_DB_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
-```
+Make exactly two edits to what you copied:
 
-Change only `postgresql://` → `postgresql+psycopg://`. Leave the rest as Supabase
-gave it, substituting your database password where the placeholder sits.
+- `postgresql://` → `postgresql+psycopg://` (SQLAlchemy needs the driver named)
+- replace `[YOUR-PASSWORD]` with your database password
+
+Then put it in `.env` as `DATABASE_URL=...`.
 
 TLS and pooler quirks are handled automatically: remote hosts get `sslmode=require`,
 and pooled connections disable server-side prepared statements, which otherwise
@@ -142,6 +143,15 @@ break when Supavisor hands each transaction a different backend.
 
 Neon works the same way — enable `vector`, take the pooled connection string, and
 swap in the `+psycopg` driver.
+
+### Applying a changed .env
+
+Environment variables are fixed when a container is created, so `docker compose
+restart` keeps the old values. Recreate instead:
+
+```bash
+docker compose up -d backend
+```
 
 ## Local development
 
