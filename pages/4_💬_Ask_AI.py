@@ -5,7 +5,8 @@
 import streamlit as st
 import sys
 sys.path.insert(0, ".")
-from utils import get_openai_client, truncate_content
+from utils import get_openai_client, truncate_content, remember_material, current_material_id
+import db
 
 st.set_page_config(page_title="Ask AI | AI Study Buddy", page_icon="💬", layout="wide")
 
@@ -24,18 +25,18 @@ if not material:
         placeholder="Paste your study material to start chatting...",
     )
     if material:
-        st.session_state["study_material"] = material
+        remember_material(material)
 else:
     with st.expander("📖 Loaded Study Material (preview)"):
         st.text(material[:1500] + ("..." if len(material) > 1500 else ""))
 
 if material:
-    # Initialize chat history
-    if "chat_history" not in st.session_state:
-        st.session_state["chat_history"] = []
+    # Chat history lives in SQLite, keyed to this material
+    material_id = current_material_id()
+    chat_history = db.get_chat(material_id)
 
     # Suggested questions
-    if not st.session_state["chat_history"]:
+    if not chat_history:
         st.markdown("### 💡 Suggested Questions")
         suggestions = [
             "Explain the main concepts in simple terms",
@@ -48,7 +49,7 @@ if material:
         for i, suggestion in enumerate(suggestions[:3]):
             with cols[i]:
                 if st.button(f"💬 {suggestion}", key=f"sug_{i}", use_container_width=True):
-                    st.session_state["chat_history"].append({"role": "user", "content": suggestion})
+                    db.add_chat_message(material_id, "user", suggestion)
                     # Generate response
                     client = get_openai_client()
                     response = client.chat.completions.create(
@@ -69,13 +70,13 @@ STUDY MATERIAL:
                         temperature=0.7,
                     )
                     answer = response.choices[0].message.content.strip()
-                    st.session_state["chat_history"].append({"role": "assistant", "content": answer})
+                    db.add_chat_message(material_id, "assistant", answer)
                     st.rerun()
 
     st.markdown("---")
 
     # Display chat history
-    for msg in st.session_state["chat_history"]:
+    for msg in chat_history:
         if msg["role"] == "user":
             st.chat_message("user").write(msg["content"])
         else:
@@ -85,7 +86,8 @@ STUDY MATERIAL:
     user_input = st.chat_input("Ask anything about your study material...")
 
     if user_input:
-        st.session_state["chat_history"].append({"role": "user", "content": user_input})
+        db.add_chat_message(material_id, "user", user_input)
+        chat_history.append({"role": "user", "content": user_input})
         st.chat_message("user").write(user_input)
 
         # Build messages for API
@@ -100,7 +102,7 @@ STUDY MATERIAL:
         }
 
         # Include last 10 messages for context
-        recent_history = st.session_state["chat_history"][-10:]
+        recent_history = chat_history[-10:]
         messages = [system_msg] + recent_history
 
         with st.chat_message("assistant"):
@@ -115,12 +117,12 @@ STUDY MATERIAL:
                 answer = response.choices[0].message.content.strip()
                 st.write(answer)
 
-        st.session_state["chat_history"].append({"role": "assistant", "content": answer})
+        db.add_chat_message(material_id, "assistant", answer)
 
     # Clear chat
-    if st.session_state["chat_history"]:
+    if chat_history:
         if st.button("🗑️ Clear Chat", use_container_width=True):
-            st.session_state["chat_history"] = []
+            db.clear_chat(material_id)
             st.rerun()
 
 else:

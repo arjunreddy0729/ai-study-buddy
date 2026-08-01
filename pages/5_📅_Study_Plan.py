@@ -7,7 +7,8 @@ from datetime import datetime, timedelta
 import json
 import sys
 sys.path.insert(0, ".")
-from utils import get_study_material, call_openai, call_openai_json, truncate_content
+from utils import get_study_material, call_openai, call_openai_json, truncate_content, current_material_id
+import db
 
 st.set_page_config(page_title="Study Plan | AI Study Buddy", page_icon="📅", layout="wide")
 
@@ -87,12 +88,12 @@ Study material to cover:
             result = call_openai_json(system_prompt, user_prompt)
 
             if result:
-                st.session_state["study_plan"] = result
+                db.save_plan(current_material_id(), result, exam_date.isoformat())
 
     # ─── Display Study Plan ───
-    if "study_plan" in st.session_state:
-        plan = st.session_state["study_plan"]
+    plan = db.latest_plan(current_material_id())
 
+    if plan:
         st.markdown("---")
         st.markdown("### 📋 Your Personalized Study Plan")
 
@@ -101,24 +102,26 @@ Study material to cover:
             st.info(f"📌 **Strategy:** {plan['overview']}")
 
         # Topics extracted
-        if "topics" in plan:
+        topics = plan.get("topics") or []
+        if topics:
             st.markdown("**Key Topics Identified:**")
-            topic_cols = st.columns(min(len(plan["topics"]), 4))
-            for i, topic in enumerate(plan["topics"][:4]):
+            topic_cols = st.columns(min(len(topics), 4))
+            for i, topic in enumerate(topics[:4]):
                 with topic_cols[i]:
                     st.markdown(f"🔹 {topic}")
 
         st.markdown("---")
 
         # Day-by-day schedule
-        if "days" in plan:
-            for day_data in plan["days"]:
-                day_num = day_data.get("day", "?")
+        days = plan.get("days") or []
+        if days:
+            for i, day_data in enumerate(days):
+                day_num = day_data.get("day", i + 1)
                 focus = day_data.get("focus", "Study session")
                 tasks = day_data.get("tasks", [])
                 tip = day_data.get("tip", "")
 
-                with st.expander(f"📅 Day {day_num} — {focus}", expanded=(day_num <= 2)):
+                with st.expander(f"📅 Day {day_num} — {focus}", expanded=(i < 2)):
                     # Tasks
                     for task in tasks:
                         time_str = task.get("time", "")
@@ -150,14 +153,13 @@ Study material to cover:
         plan_text = f"Study Plan\n{'='*50}\n\n"
         if "overview" in plan:
             plan_text += f"Strategy: {plan['overview']}\n\n"
-        if "days" in plan:
-            for day_data in plan["days"]:
-                plan_text += f"\nDay {day_data.get('day', '?')}: {day_data.get('focus', '')}\n"
-                plan_text += "-" * 30 + "\n"
-                for task in day_data.get("tasks", []):
-                    plan_text += f"  [{task.get('time', '')}] {task.get('activity', '')}\n"
-                if day_data.get("tip"):
-                    plan_text += f"  Tip: {day_data['tip']}\n"
+        for i, day_data in enumerate(days):
+            plan_text += f"\nDay {day_data.get('day', i + 1)}: {day_data.get('focus', '')}\n"
+            plan_text += "-" * 30 + "\n"
+            for task in day_data.get("tasks", []):
+                plan_text += f"  [{task.get('time', '')}] {task.get('activity', '')}\n"
+            if day_data.get("tip"):
+                plan_text += f"  Tip: {day_data['tip']}\n"
 
         st.download_button(
             "💾 Download Study Plan",
