@@ -13,7 +13,7 @@ import re
 
 def get_openai_client():
     """Get OpenAI client from session state."""
-    api_key = st.session_state.get("openai_api_key")
+    api_key = st.session_state.get("openai_api_key") or st.secrets.get("openai", {}).get("api_key")
     if not api_key:
         st.error("⚠️ Please enter your OpenAI API key on the Home page sidebar.")
         st.stop()

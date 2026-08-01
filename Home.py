@@ -21,7 +21,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# ─── Custom CSS ───
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
@@ -83,7 +82,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# ─── Sidebar ───
 with st.sidebar:
     st.header("🔑 Configuration")
     st.markdown("---")
@@ -120,7 +118,6 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-# ─── Hero Section ───
 st.markdown("""
 <div class="hero-container">
     <h1>📚 AI <span class="gradient-text">Study Buddy</span></h1>
@@ -130,7 +127,6 @@ st.markdown("""
 
 st.markdown("<br/>", unsafe_allow_html=True)
 
-# ─── Feature Cards ───
 col1, col2, col3, col4 = st.columns(4)
 
 with col1:
@@ -171,7 +167,6 @@ with col4:
 
 st.markdown("<br/><br/>", unsafe_allow_html=True)
 
-# ─── How It Works ───
 st.markdown("### How It Works")
 st.markdown("")
 
@@ -191,10 +186,8 @@ for num, title, desc in steps:
 
 st.markdown("<br/>", unsafe_allow_html=True)
 
-# ─── Quick Start ───
 st.info("👈 **Get started:** Enter your OpenAI API key in the sidebar, then navigate to any tool page using the sidebar menu.")
 
-# ─── Stats ───
 st.markdown("---")
 scol1, scol2, scol3 = st.columns(3)
 with scol1:
