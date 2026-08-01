@@ -6,7 +6,8 @@ import streamlit as st
 import json
 import sys
 sys.path.insert(0, ".")
-from utils import get_study_material, call_openai_json, truncate_content
+from utils import get_study_material, call_openai_json, truncate_content, current_material_id
+import db
 
 st.set_page_config(page_title="Flashcards | AI Study Buddy", page_icon="🃏", layout="wide")
 
@@ -90,25 +91,32 @@ Rules:
             result = call_openai_json(system_prompt, user_prompt)
 
             if result and "flashcards" in result:
-                st.session_state["flashcards"] = result["flashcards"]
-                st.session_state["card_ratings"] = {}
+                material_id = current_material_id()
+                deck_id = db.save_deck(material_id, result["flashcards"], card_style)
+                st.session_state["deck_id"] = deck_id
+                st.session_state["card_index"] = 0
+                st.session_state["show_answer"] = False
 
     # ─── Display Flashcards ───
-    if "flashcards" in st.session_state:
-        cards = st.session_state["flashcards"]
+    # Fall back to the most recent saved deck so a refresh doesn't lose work.
+    material_id = current_material_id()
+    deck_id = st.session_state.get("deck_id") or db.latest_deck(material_id)
 
+    if deck_id:
+        st.session_state["deck_id"] = deck_id
+        cards = db.get_cards(deck_id)
+
+    if deck_id and cards:
         st.markdown("---")
-        st.markdown(f"### 📚 {len(cards)} Flashcards Generated")
+        st.markdown(f"### 📚 {len(cards)} Flashcards")
 
         # Navigation
         if "card_index" not in st.session_state:
             st.session_state["card_index"] = 0
         if "show_answer" not in st.session_state:
             st.session_state["show_answer"] = False
-        if "card_ratings" not in st.session_state:
-            st.session_state["card_ratings"] = {}
 
-        idx = st.session_state["card_index"]
+        idx = min(st.session_state["card_index"], len(cards) - 1)
         card = cards[idx]
 
         # Progress
@@ -116,10 +124,10 @@ Rules:
         st.markdown(f"**Card {idx + 1} of {len(cards)}**")
 
         # Show rating badge if this card was already rated
-        if idx in st.session_state["card_ratings"]:
-            rating = st.session_state["card_ratings"][idx]
+        if card["rating"]:
             rating_emoji = {"hard": "😰 Hard", "medium": "🤔 Medium", "easy": "😎 Easy"}
-            st.caption(f"Previously rated: {rating_emoji.get(rating, rating)}")
+            due = f" · next review {card['due_date']}" if card["due_date"] else ""
+            st.caption(f"Previously rated: {rating_emoji.get(card['rating'], card['rating'])}{due}")
 
         # Question
         st.markdown(f'<p class="card-label card-label-q">FRONT</p>', unsafe_allow_html=True)
@@ -140,25 +148,16 @@ Rules:
             st.markdown("**How well did you know this?**")
             diff_col1, diff_col2, diff_col3 = st.columns(3)
 
-            with diff_col1:
-                if st.button("😰 Hard", use_container_width=True, key=f"hard_{idx}"):
-                    st.session_state["card_ratings"][idx] = "hard"
-                    if idx < len(cards) - 1:
-                        st.session_state["card_index"] = idx + 1
-                        st.session_state["show_answer"] = False
-                        st.rerun()
-            with diff_col2:
-                if st.button("🤔 Medium", use_container_width=True, key=f"med_{idx}"):
-                    st.session_state["card_ratings"][idx] = "medium"
-                    if idx < len(cards) - 1:
-                        st.session_state["card_index"] = idx + 1
-                        st.session_state["show_answer"] = False
-                        st.rerun()
-            with diff_col3:
-                if st.button("😎 Easy", use_container_width=True, key=f"easy_{idx}"):
-                    st.session_state["card_ratings"][idx] = "easy"
-                    if idx < len(cards) - 1:
-                        st.session_state["card_index"] = idx + 1
+            for col, rating, label in [
+                (diff_col1, "hard", "😰 Hard"),
+                (diff_col2, "medium", "🤔 Medium"),
+                (diff_col3, "easy", "😎 Easy"),
+            ]:
+                with col:
+                    if st.button(label, use_container_width=True, key=f"{rating}_{idx}"):
+                        db.rate_card(card["id"], rating)
+                        if idx < len(cards) - 1:
+                            st.session_state["card_index"] = idx + 1
                         st.session_state["show_answer"] = False
                         st.rerun()
 
@@ -170,12 +169,10 @@ Rules:
                 st.session_state["show_answer"] = False
                 st.rerun()
         with nav_col2:
-            if st.button("🔀 Shuffle All", use_container_width=True):
-                import random
-                random.shuffle(st.session_state["flashcards"])
+            if st.button("🔄 Reset Progress", use_container_width=True):
+                db.reset_deck_ratings(deck_id)
                 st.session_state["card_index"] = 0
                 st.session_state["show_answer"] = False
-                st.session_state["card_ratings"] = {}
                 st.rerun()
         with nav_col3:
             if st.button("➡️ Next", use_container_width=True, disabled=(idx >= len(cards) - 1)):
@@ -192,31 +189,27 @@ Rules:
                 st.markdown("---")
 
         # Study session summary
-        if st.session_state["card_ratings"]:
-            ratings = st.session_state["card_ratings"]
+        stats = db.deck_stats(deck_id)
+        if stats["reviewed"]:
             st.markdown("---")
             st.markdown("### 📊 Study Session Summary")
 
-            hard_count = sum(1 for v in ratings.values() if v == "hard")
-            med_count = sum(1 for v in ratings.values() if v == "medium")
-            easy_count = sum(1 for v in ratings.values() if v == "easy")
-
             rcol1, rcol2, rcol3, rcol4 = st.columns(4)
             with rcol1:
-                st.metric("Reviewed", f"{len(ratings)}/{len(cards)}")
+                st.metric("Reviewed", f"{stats['reviewed']}/{stats['total']}")
             with rcol2:
-                st.metric("😰 Hard", hard_count)
+                st.metric("😰 Hard", stats["hard"])
             with rcol3:
-                st.metric("🤔 Medium", med_count)
+                st.metric("🤔 Medium", stats["medium"])
             with rcol4:
-                st.metric("😎 Easy", easy_count)
+                st.metric("😎 Easy", stats["easy"])
 
-            if hard_count > 0:
-                st.warning("🔄 **Cards to review again:**")
-                for card_idx, rating in ratings.items():
-                    if rating == "hard":
-                        c = cards[card_idx]
-                        st.markdown(f"- **{c['front']}** → _{c['back']}_")
+            due_today = db.due_cards(deck_id)
+            reviewed_and_due = [c for c in due_today if c["rating"]]
+            if reviewed_and_due:
+                st.warning("🔄 **Due for review today:**")
+                for c in reviewed_and_due:
+                    st.markdown(f"- **{c['front']}** → _{c['back']}_")
 
         # Export options
         st.markdown("### 💾 Export Flashcards")
@@ -252,9 +245,22 @@ Rules:
                 use_container_width=True,
             )
 
-        # JSON export
-        import json as json_mod
-        json_data = json_mod.dumps({"flashcards": cards}, indent=2)
+        # JSON export — front/back plus review state, not internal row ids
+        json_data = json.dumps(
+            {
+                "flashcards": [
+                    {
+                        "front": c["front"],
+                        "back": c["back"],
+                        "rating": c["rating"],
+                        "review_count": c["review_count"],
+                        "due_date": c["due_date"],
+                    }
+                    for c in cards
+                ]
+            },
+            indent=2,
+        )
         with exp_col3:
             st.download_button(
                 "🔧 Export as JSON",

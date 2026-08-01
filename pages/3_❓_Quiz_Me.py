@@ -6,7 +6,8 @@ import streamlit as st
 import json
 import sys
 sys.path.insert(0, ".")
-from utils import get_study_material, call_openai_json, truncate_content
+from utils import get_study_material, call_openai_json, truncate_content, current_material_id
+import db
 
 st.set_page_config(page_title="Quiz Me | AI Study Buddy", page_icon="❓", layout="wide")
 
@@ -58,6 +59,7 @@ Return ONLY valid JSON."""
                 st.session_state["quiz_answers"] = {}
                 st.session_state["quiz_submitted"] = False
                 st.session_state["quiz_score"] = None
+                st.session_state["quiz_saved"] = False
 
     # ─── Display Quiz ───
     if "quiz_questions" in st.session_state:
@@ -136,6 +138,18 @@ Return ONLY valid JSON."""
             # Score
             score_pct = round((correct_count / len(questions)) * 100)
 
+            # Record the attempt once, so history survives a refresh
+            if not st.session_state.get("quiz_saved"):
+                db.save_quiz_attempt(
+                    current_material_id(),
+                    questions,
+                    st.session_state["quiz_answers"],
+                    correct_count,
+                    len(questions),
+                    difficulty,
+                )
+                st.session_state["quiz_saved"] = True
+
             st.markdown("### 🏆 Results")
             scol1, scol2, scol3 = st.columns(3)
             with scol1:
@@ -156,7 +170,19 @@ Return ONLY valid JSON."""
             if st.button("🔄 Retake Quiz", use_container_width=True):
                 st.session_state["quiz_submitted"] = False
                 st.session_state["quiz_answers"] = {}
+                st.session_state["quiz_saved"] = False
                 st.rerun()
+
+    # ─── Past attempts ───
+    history = db.quiz_history(current_material_id())
+    if history:
+        st.markdown("---")
+        st.markdown("### 📈 Your Quiz History")
+        for attempt in history:
+            pct = round((attempt["score"] / attempt["total"]) * 100) if attempt["total"] else 0
+            label = f"{attempt['created_at'][:16].replace('T', ' ')}"
+            diff = f" · {attempt['difficulty']}" if attempt["difficulty"] else ""
+            st.markdown(f"- **{attempt['score']}/{attempt['total']}** ({pct}%) — {label}{diff}")
 
 else:
     st.info("👆 Upload or paste your study material above to get started.")

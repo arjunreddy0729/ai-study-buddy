@@ -109,6 +109,7 @@ with st.sidebar:
     - **🃏 Flashcards** — Generate active recall cards
     - **❓ Quiz Me** — Auto-generate quiz questions
     - **💬 Ask AI** — Chat about your study material
+    - **📅 Study Plan** — Build a day-by-day schedule
     """)
 
     st.markdown("---")
@@ -202,4 +203,4 @@ with scol1:
 with scol2:
     st.metric("AI Model", "GPT-4o-mini")
 with scol3:
-    st.metric("Tools", "4 Study Modes")
+    st.metric("Tools", "5 Study Modes")
