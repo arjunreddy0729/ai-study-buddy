@@ -4,7 +4,9 @@
 
 import streamlit as st
 import sys
-sys.path.insert(0, ".")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils import get_study_material, call_openai, truncate_content
 
 st.set_page_config(page_title="Summarizer | AI Study Buddy", page_icon="📝", layout="wide")
@@ -13,7 +15,6 @@ st.markdown("# 📝 Smart Summarizer")
 st.markdown("Upload your notes and get AI-powered summaries at your preferred detail level.")
 st.markdown("---")
 
-# Input
 content = get_study_material()
 
 if content:
@@ -57,7 +58,6 @@ STUDY MATERIAL:
                 st.markdown("### 📋 Summary")
                 st.markdown(result)
 
-                # Word count comparison
                 original_words = len(content.split())
                 summary_words = len(result.split())
                 reduction = round((1 - summary_words / original_words) * 100) if original_words > 0 else 0
@@ -71,7 +71,6 @@ STUDY MATERIAL:
                 with mcol3:
                     st.metric("Reduction", f"{reduction}%")
 
-                # Copy button
                 st.download_button(
                     "💾 Download Summary",
                     data=result,

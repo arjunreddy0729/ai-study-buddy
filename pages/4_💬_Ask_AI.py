@@ -4,7 +4,9 @@
 
 import streamlit as st
 import sys
-sys.path.insert(0, ".")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils import get_openai_client, truncate_content, remember_material, current_material_id
 import db
 
@@ -14,7 +16,6 @@ st.markdown("# 💬 Ask AI Tutor")
 st.markdown("Ask questions about your study material and get clear, detailed explanations.")
 st.markdown("---")
 
-# Check for study material
 material = st.session_state.get("study_material", "")
 
 if not material:
@@ -31,11 +32,9 @@ else:
         st.text(material[:1500] + ("..." if len(material) > 1500 else ""))
 
 if material:
-    # Chat history lives in SQLite, keyed to this material
     material_id = current_material_id()
     chat_history = db.get_chat(material_id)
 
-    # Suggested questions
     if not chat_history:
         st.markdown("### 💡 Suggested Questions")
         suggestions = [
@@ -50,7 +49,6 @@ if material:
             with cols[i]:
                 if st.button(f"💬 {suggestion}", key=f"sug_{i}", use_container_width=True):
                     db.add_chat_message(material_id, "user", suggestion)
-                    # Generate response
                     client = get_openai_client()
                     response = client.chat.completions.create(
                         model="gpt-4o-mini",
@@ -75,14 +73,12 @@ STUDY MATERIAL:
 
     st.markdown("---")
 
-    # Display chat history
     for msg in chat_history:
         if msg["role"] == "user":
             st.chat_message("user").write(msg["content"])
         else:
             st.chat_message("assistant").write(msg["content"])
 
-    # Chat input
     user_input = st.chat_input("Ask anything about your study material...")
 
     if user_input:
@@ -90,7 +86,6 @@ STUDY MATERIAL:
         chat_history.append({"role": "user", "content": user_input})
         st.chat_message("user").write(user_input)
 
-        # Build messages for API
         system_msg = {
             "role": "system",
             "content": f"""You are a friendly, expert tutor helping a student understand their study material.
@@ -101,7 +96,6 @@ STUDY MATERIAL:
 {truncate_content(material, 8000)}""",
         }
 
-        # Include last 10 messages for context
         recent_history = chat_history[-10:]
         messages = [system_msg] + recent_history
 
@@ -119,7 +113,6 @@ STUDY MATERIAL:
 
         db.add_chat_message(material_id, "assistant", answer)
 
-    # Clear chat
     if chat_history:
         if st.button("🗑️ Clear Chat", use_container_width=True):
             db.clear_chat(material_id)

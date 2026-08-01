@@ -50,8 +50,6 @@ def assert_no_exception(at):
     assert not at.exception, f"page raised: {[e.value for e in at.exception]}"
 
 
-# ─── Flashcards ───────────────────────────────────────────────────────────────
-
 def test_flashcards_page_renders_with_no_saved_deck(db):
     material_id = db.upsert_material(MATERIAL, OWNER)
     assert_no_exception(run_page(FLASHCARDS_PAGE, material_id))
@@ -104,8 +102,6 @@ def test_one_visitor_cannot_see_another_visitors_uploads(db):
     offered = [option for box in at.selectbox for option in box.options]
     assert not any("Alice" in option for option in offered)
 
-
-# ─── Study plan ───────────────────────────────────────────────────────────────
 
 def test_study_plan_page_renders_with_no_saved_plan(db):
     material_id = db.upsert_material(MATERIAL, OWNER)
@@ -163,12 +159,9 @@ def test_study_plan_page_handles_days_missing_the_day_number(db):
     at = run_page(STUDY_PLAN_PAGE, material_id)
 
     assert_no_exception(at)
-    # Missing day numbers fall back to position, not "?"
     labels = " ".join(e.label for e in at.expander)
     assert "Day 1" in labels and "Day 2" in labels
 
-
-# ─── Quiz ─────────────────────────────────────────────────────────────────────
 
 def test_quiz_page_renders_with_no_history(db):
     material_id = db.upsert_material(MATERIAL, OWNER)

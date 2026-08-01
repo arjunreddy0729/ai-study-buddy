@@ -65,53 +65,72 @@ Materials are scoped to an opaque per-visitor token, so one student's uploads ne
 
 This is a privacy boundary between ordinary users, not authentication: anyone holding the link can read that material. Treat it like an unlisted share link. Personal API keys are never persisted — they live in session state only.
 
-## Setup
+## Running It
 
-### 1. Get API Key
+### 1. Get an OpenAI API key
 
-- **OpenAI API Key** — Sign up at [platform.openai.com](https://platform.openai.com)
+Sign up at [platform.openai.com](https://platform.openai.com) and create a key. It starts with `sk-`.
 
-### 2. Clone & Install
+### 2. Clone and install
 
 ```bash
 git clone https://github.com/arjunreddy0729/ai-study-buddy.git
-cd ai-study-buddy
+```
+
+```bash
+cd ai-study-buddy && python3 -m venv .venv && source .venv/bin/activate
+```
+
+```bash
 pip install -r requirements.txt
 ```
 
-### 3. Run
+### 3. Start the app
 
 ```bash
 streamlit run Home.py
 ```
 
-The app opens at `http://localhost:8501`. Enter your OpenAI API key in the sidebar.
+It opens at `http://localhost:8501`.
 
-The SQLite database is created on first run as `study_buddy.db`. Point it elsewhere with the `STUDY_BUDDY_DB` environment variable.
+### 4. Supply the key
+
+Either paste it into the sidebar on the Home page, or — to avoid re-entering it every session — create `.streamlit/secrets.toml`:
+
+```toml
+[openai]
+api_key = "sk-your-key-here"
+```
+
+That file is gitignored and must never be committed.
+
+### 5. Use it
+
+Upload a PDF or paste notes on any tool page, then generate summaries, flashcards, quizzes, or a study plan. Progress saves automatically — returning later, pick your material from the **Resume a previous session** dropdown.
+
+The database is created on first run as `study_buddy.db` in the project directory. Override the location with `STUDY_BUDDY_DB=/path/to/db`.
 
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt
-pytest
+pip install -r requirements-dev.txt && pytest
 ```
 
-50 tests covering the persistence layer (material dedup, review scheduling, deck stats, quiz history, visitor isolation, legacy-schema migration) and full page renders via Streamlit's `AppTest` — including regression tests for the empty-topics and missing-day-number crashes.
+50 tests covering the persistence layer (material dedup, review scheduling, deck stats, quiz history, visitor isolation, legacy-schema migration) and full page renders via Streamlit's `AppTest` — including regression tests for the empty-topics and missing-day-number crashes. CI runs the suite on Python 3.11 and 3.12, boots the app to check it serves healthy, and builds the Docker image.
 
 ## Deployment
 
-### Streamlit Community Cloud
-
-Push to GitHub, then at [share.streamlit.io](https://share.streamlit.io) point a new app at `Home.py`. No secrets needed — each visitor supplies their own OpenAI key in the sidebar. Note that Community Cloud storage is ephemeral, so `study_buddy.db` resets when the container recycles.
-
-### Docker
+### Docker (recommended — data persists)
 
 ```bash
-docker build -t ai-study-buddy .
-docker run -p 8501:8501 -v study-buddy-data:/data ai-study-buddy
+docker compose up --build
 ```
 
-The named volume keeps decks and review schedules across restarts.
+The named volume keeps decks and review schedules across restarts. The container runs as a non-root user and exposes a healthcheck on `/_stcore/health`.
+
+### Streamlit Community Cloud
+
+Push to GitHub, then at [share.streamlit.io](https://share.streamlit.io) point a new app at `Home.py`. Each visitor supplies their own OpenAI key in the sidebar, so no secrets are required. Note that Community Cloud storage is ephemeral — `study_buddy.db` resets whenever the container recycles, so use the Docker path if durable history matters.
 
 ## Project Structure
 
@@ -127,8 +146,11 @@ ai-study-buddy/
 │   ├── 4_💬_Ask_AI.py        # Interactive AI tutor chat
 │   └── 5_📅_Study_Plan.py    # Spaced-repetition study schedule
 ├── tests/                     # pytest suite (db + page rendering)
+├── .github/workflows/ci.yml   # Tests, boot check, Docker build
 ├── .streamlit/config.toml     # Theme and server config
 ├── Dockerfile
+├── docker-compose.yml
+├── pytest.ini
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── .gitignore

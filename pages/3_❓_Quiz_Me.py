@@ -5,7 +5,9 @@
 import streamlit as st
 import json
 import sys
-sys.path.insert(0, ".")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils import get_study_material, call_openai_json, truncate_content, current_material_id
 import db
 
@@ -61,7 +63,6 @@ Return ONLY valid JSON."""
                 st.session_state["quiz_score"] = None
                 st.session_state["quiz_saved"] = False
 
-    # ─── Display Quiz ───
     if "quiz_questions" in st.session_state:
         questions = st.session_state["quiz_questions"]
 
@@ -69,7 +70,6 @@ Return ONLY valid JSON."""
         st.markdown(f"### 📋 Quiz — {len(questions)} Questions")
 
         if not st.session_state.get("quiz_submitted", False):
-            # Show questions
             with st.form("quiz_form"):
                 for i, q in enumerate(questions):
                     st.markdown(f"**Q{i+1}. {q['question']}**")
@@ -103,24 +103,20 @@ Return ONLY valid JSON."""
                     st.rerun()
 
         else:
-            # Show results
             correct_count = 0
 
             for i, q in enumerate(questions):
                 user_answer = st.session_state["quiz_answers"].get(i, "")
 
-                # Determine if correct
                 is_correct = False
                 if q["type"] == "true_false":
                     is_correct = user_answer == q["correct_answer"]
                 else:
-                    # Check if user selected the option starting with the correct letter
                     is_correct = user_answer.startswith(q["correct_answer"])
 
                 if is_correct:
                     correct_count += 1
 
-                # Display
                 icon = "✅" if is_correct else "❌"
                 st.markdown(f"**{icon} Q{i+1}. {q['question']}**")
 
@@ -135,10 +131,8 @@ Return ONLY valid JSON."""
 
                 st.markdown("---")
 
-            # Score
             score_pct = round((correct_count / len(questions)) * 100)
 
-            # Record the attempt once, so history survives a refresh
             if not st.session_state.get("quiz_saved"):
                 db.save_quiz_attempt(
                     current_material_id(),
@@ -166,14 +160,12 @@ Return ONLY valid JSON."""
                 else:
                     st.metric("Grade", "🔄 Study More")
 
-            # Retry
             if st.button("🔄 Retake Quiz", use_container_width=True):
                 st.session_state["quiz_submitted"] = False
                 st.session_state["quiz_answers"] = {}
                 st.session_state["quiz_saved"] = False
                 st.rerun()
 
-    # ─── Past attempts ───
     history = db.quiz_history(current_material_id())
     if history:
         st.markdown("---")

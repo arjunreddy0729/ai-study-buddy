@@ -7,8 +7,6 @@ import pytest
 import utils
 
 
-# ─── truncate_content ─────────────────────────────────────────────────────────
-
 def test_short_content_is_returned_untouched():
     assert utils.truncate_content("short notes", max_chars=100) == "short notes"
 
@@ -24,8 +22,6 @@ def test_long_content_is_cut_and_marked():
     assert "truncated" in result
     assert result.count("x") == 50
 
-
-# ─── call_openai_json ─────────────────────────────────────────────────────────
 
 def _fake_client(content):
     """Minimal stand-in for the OpenAI client's response shape."""

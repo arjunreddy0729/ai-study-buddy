@@ -129,7 +129,6 @@ def get_study_material() -> str:
             with st.expander("📖 Extracted Text Preview"):
                 st.text(content[:2000] + ("..." if len(content) > 2000 else ""))
 
-    # Persist for cross-page access and across browser refreshes
     if content:
         remember_material(content)
 
@@ -174,7 +173,6 @@ def call_openai_json(system_prompt: str, user_prompt: str) -> dict | list | None
         raw = response.choices[0].message.content.strip()
         return json.loads(raw)
     except json.JSONDecodeError:
-        # Try to extract JSON from markdown fences
         match = re.search(r"```json\s*(.*?)\s*```", raw, re.DOTALL)
         if match:
             try:

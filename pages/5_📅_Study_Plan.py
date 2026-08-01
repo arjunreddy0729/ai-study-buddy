@@ -6,7 +6,9 @@ import streamlit as st
 from datetime import datetime, timedelta
 import json
 import sys
-sys.path.insert(0, ".")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils import get_study_material, call_openai, call_openai_json, truncate_content, current_material_id
 import db
 
@@ -90,18 +92,15 @@ Study material to cover:
             if result:
                 db.save_plan(current_material_id(), result, exam_date.isoformat())
 
-    # ─── Display Study Plan ───
     plan = db.latest_plan(current_material_id())
 
     if plan:
         st.markdown("---")
         st.markdown("### 📋 Your Personalized Study Plan")
 
-        # Overview
         if "overview" in plan:
             st.info(f"📌 **Strategy:** {plan['overview']}")
 
-        # Topics extracted
         topics = plan.get("topics") or []
         if topics:
             st.markdown("**Key Topics Identified:**")
@@ -112,7 +111,6 @@ Study material to cover:
 
         st.markdown("---")
 
-        # Day-by-day schedule
         days = plan.get("days") or []
         if days:
             for i, day_data in enumerate(days):
@@ -122,13 +120,11 @@ Study material to cover:
                 tip = day_data.get("tip", "")
 
                 with st.expander(f"📅 Day {day_num} — {focus}", expanded=(i < 2)):
-                    # Tasks
                     for task in tasks:
                         time_str = task.get("time", "")
                         activity = task.get("activity", "")
                         task_type = task.get("type", "reading")
 
-                        # Emoji based on type
                         type_emoji = {
                             "reading": "📖",
                             "active_recall": "🃏",
@@ -142,14 +138,12 @@ Study material to cover:
                     if tip:
                         st.caption(f"💡 Tip: {tip}")
 
-        # Final tips
         if "final_tips" in plan:
             st.markdown("---")
             st.markdown("### 💡 Final Tips")
             for tip in plan["final_tips"]:
                 st.markdown(f"✅ {tip}")
 
-        # Export plan
         plan_text = f"Study Plan\n{'='*50}\n\n"
         if "overview" in plan:
             plan_text += f"Strategy: {plan['overview']}\n\n"
