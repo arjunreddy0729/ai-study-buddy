@@ -7,43 +7,67 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  backend:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12"]
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: studybuddy
+          POSTGRES_PASSWORD: studybuddy
+          POSTGRES_DB: studybuddy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: backend
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
           cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
 
-      - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
 
       - name: Run tests
+        env:
+          DATABASE_URL: postgresql+psycopg://studybuddy:studybuddy@localhost:5432/studybuddy_test
+          JWT_SECRET: test-secret-that-is-long-enough-for-ci-runs
+          OPENAI_API_KEY: test-key
         run: pytest -q
 
-      - name: Verify the app boots
-        run: |
-          streamlit run Home.py --server.headless=true --server.port=8501 &
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:8501/_stcore/health > /dev/null; then
-              echo "app is healthy"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "app failed to become healthy"
-          exit 1
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run build
 
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t ai-study-buddy .
+      - run: docker build -t study-buddy-backend ./backend
+      - run: docker build -t study-buddy-frontend ./frontend

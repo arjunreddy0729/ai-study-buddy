@@ -1,168 +1,211 @@
-# 📚 AI Study Buddy — Intelligent Study Assistant
+# Study Buddy
 
-An AI-powered study tool that transforms lecture notes and PDFs into summaries, flashcards, quizzes, and interactive Q&A — helping students study smarter with active recall and AI-generated explanations.
+A retrieval-augmented study assistant. Upload your lecture notes and get answers that
+cite the exact passages they came from, flashcards that schedule their own review,
+quizzes drawn from your syllabus, and a revision plan built around your exam date.
 
-![Python](https://img.shields.io/badge/Python-3.8+-blue?style=flat-square&logo=python)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-red?style=flat-square&logo=streamlit)
-![OpenAI](https://img.shields.io/badge/OpenAI-GPT--4o--mini-green?style=flat-square&logo=openai)
+![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat-square&logo=python)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688?style=flat-square&logo=fastapi)
+![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=nextdotjs)
+![Postgres](https://img.shields.io/badge/Postgres-16%20+%20pgvector-336791?style=flat-square&logo=postgresql)
+![LangChain](https://img.shields.io/badge/LangChain-1.3-1c3c3c?style=flat-square)
 
-## Problem Statement
+## The problem
 
-Students spend hours re-reading notes — one of the least effective study methods. Research shows **active recall** (flashcards, self-testing) and **elaborative interrogation** (asking "why" and "how") are far more effective. This app automates these techniques using AI.
+Asking a general chatbot about your coursework has two failure modes: it answers from
+the public internet rather than your syllabus, and it cannot tell you where an answer
+came from. Neither is much use the night before an exam, when what you need is the
+version your lecturer taught and a way to check it.
 
-## Features
+Study Buddy only ever answers from material you uploaded. Every response carries the
+passages and page numbers behind it, and when your notes do not cover something it says
+so instead of filling the gap with plausible invention.
 
-| Feature | Description |
-|---------|------------|
-| 📝 **Smart Summarizer** | Condense notes with adjustable detail levels and focus areas |
-| 🃏 **Flashcard Generator** | Auto-create Q&A flashcards with flip-card UI, difficulty rating, and Anki/Quizlet-compatible CSV export |
-| ❓ **Quiz Generator** | MCQ & True/False with difficulty control, auto-scoring, explanations, and attempt history |
-| 💬 **AI Tutor Chat** | Ask follow-up questions, get analogies, and have concepts explained |
-| 📅 **Study Plan** | Day-by-day schedule built around spaced repetition and your exam date |
+## How retrieval works
 
-### Spaced repetition
-
-Rating a card schedules its next review: **hard** → tomorrow, **medium** → 3 days, **easy** → 7 days, with the interval widening on each successful review. Progress is stored in SQLite, so closing the tab doesn't reset your deck.
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|-----------|
-| Frontend | Streamlit (multi-page app) |
-| AI Model | OpenAI GPT-4o-mini |
-| Persistence | SQLite (decks, ratings, quiz history, chat, plans) |
-| PDF Processing | PyPDF2 |
-| Testing | pytest + Streamlit `AppTest` |
-| Language | Python 3.8+ |
-
-## Architecture
+Uploaded files are split into overlapping passages, embedded once, and stored in
+Postgres with pgvector. Each request embeds the query, pulls the closest passages by
+cosine distance, and sends only those to the model.
 
 ```
-User Input (PDF / TXT / Paste)
-         ↓
-   Text Extraction (PyPDF2)
-         ↓
-   Content Preprocessing (chunking, truncation)
-         ↓
-   ┌────────────┬──────────────┬──────────────┬──────────────┬─────────────┐
-   │ Summarizer │  Flashcards  │   Quiz Gen   │   AI Chat    │ Study Plan  │
-   │  (prose)   │ (JSON→cards) │ (JSON→form)  │ (multi-turn) │ (JSON→cal)  │
-   └────────────┴──────────────┴──────────────┴──────────────┴─────────────┘
-         ↓             ↓              ↓              ↓              ↓
-   Markdown       Flip-card UI   Scored quiz    Chat interface   Schedule
-                        ↓              ↓              ↓              ↓
-   ┌───────────────────────────────────────────────────────────────────────┐
-   │  SQLite (db.py) — keyed by visitor token + SHA-256 content hash       │
-   │  decks · cards+due dates · quiz_attempts · chat_messages · plans      │
-   └───────────────────────────────────────────────────────────────────────┘
+PDF / TXT
+    │
+    ├── pypdf extraction, page numbers preserved
+    ├── RecursiveCharacterTextSplitter  (1000 chars, 150 overlap)
+    ├── text-embedding-3-small  →  1536-dim vectors
+    └── Postgres + pgvector, HNSW index (cosine)
+                    │
+    ┌───────────────┴────────────────┐
+    │                                │
+  question                    whole-document tasks
+    │                                │
+ embed query                   even positional sample
+ top-k nearest                 across the document
+    │                                │
+    └───────────────┬────────────────┘
+                    │
+              gpt-4o-mini
+                    │
+     answer + [n] citations → pages
 ```
 
-Re-upload the same PDF and the app recognizes it by content hash, restoring your deck, ratings, review schedule, quiz history, chat, and plan.
+Two retrieval strategies, because they answer different needs. A question uses nearest-
+neighbour search. Summaries and study plans sample evenly across the document instead,
+since a single query would bias them toward one section.
 
-### Privacy on a shared deployment
+This is also why page count stops mattering: a three-hundred-page textbook and a
+one-page handout both send roughly the same number of tokens to the model.
 
-Materials are scoped to an opaque per-visitor token, so one student's uploads never appear in another's "Resume a previous session" list — two people uploading the same textbook get independent decks. The token is held in session state and mirrored into the URL as `?s=` so a refresh or bookmark returns to the same work.
+## Accounts and cost control
 
-This is a privacy boundary between ordinary users, not authentication: anyone holding the link can read that material. Treat it like an unlisted share link. Personal API keys are never persisted — they live in session state only.
+There is no API key to paste. The key lives server-side, which means the operator pays
+for inference — so every account carries a daily token budget, and requests are refused
+with `429` once it is spent. Token usage is recorded per user per day with an atomic
+upsert, so parallel requests cannot lose counts.
 
-## Running It
+Passwords are hashed with bcrypt. Sessions are JWTs. Documents are owned by the user who
+uploaded them, and asking for someone else's returns `404` rather than `403`, so the API
+never confirms that another user's document exists.
 
-### 1. Get an OpenAI API key
+## Stack
 
-Sign up at [platform.openai.com](https://platform.openai.com) and create a key. It starts with `sk-`.
+| Layer | Choice |
+|---|---|
+| Frontend | Next.js 16 (App Router), TypeScript, Tailwind 4 |
+| Backend | FastAPI, SQLAlchemy 2.0, Pydantic v2 |
+| Retrieval | LangChain, OpenAI embeddings, pgvector (HNSW) |
+| Database | Postgres 16 |
+| Auth | bcrypt + JWT |
+| Tests | pytest against real Postgres |
+| Deploy | Docker Compose, non-root containers |
 
-### 2. Clone and install
+## Running it
+
+You need Docker, and an OpenAI API key.
+
+### 1. Configure
 
 ```bash
-git clone https://github.com/arjunreddy0729/ai-study-buddy.git
+cp .env.example .env
 ```
+
+Open `.env` and set two values. Generate the signing secret with:
 
 ```bash
-cd ai-study-buddy && python3 -m venv .venv && source .venv/bin/activate
+openssl rand -hex 32
 ```
 
-```bash
-pip install -r requirements.txt
-```
+Put that in `JWT_SECRET`, and your OpenAI key in `OPENAI_API_KEY`. Compose refuses to
+start if either is missing.
 
-### 3. Start the app
-
-```bash
-streamlit run Home.py
-```
-
-It opens at `http://localhost:8501`.
-
-### 4. Supply the key
-
-Either paste it into the sidebar on the Home page, or — to avoid re-entering it every session — create `.streamlit/secrets.toml`:
-
-```toml
-[openai]
-api_key = "sk-your-key-here"
-```
-
-That file is gitignored and must never be committed.
-
-### 5. Use it
-
-Upload a PDF or paste notes on any tool page, then generate summaries, flashcards, quizzes, or a study plan. Progress saves automatically — returning later, pick your material from the **Resume a previous session** dropdown.
-
-The database is created on first run as `study_buddy.db` in the project directory. Override the location with `STUDY_BUDDY_DB=/path/to/db`.
-
-## Tests
-
-```bash
-pip install -r requirements-dev.txt && pytest
-```
-
-50 tests covering the persistence layer (material dedup, review scheduling, deck stats, quiz history, visitor isolation, legacy-schema migration) and full page renders via Streamlit's `AppTest` — including regression tests for the empty-topics and missing-day-number crashes. CI runs the suite on Python 3.11 and 3.12, boots the app to check it serves healthy, and builds the Docker image.
-
-## Deployment
-
-### Docker (recommended — data persists)
+### 2. Start
 
 ```bash
 docker compose up --build
 ```
 
-The named volume keeps decks and review schedules across restarts. The container runs as a non-root user and exposes a healthcheck on `/_stcore/health`.
+The frontend is at `http://localhost:3000`, the API at `http://localhost:8000`, and
+interactive API docs at `http://localhost:8000/docs`.
 
-### Streamlit Community Cloud
+### 3. Use it
 
-Push to GitHub, then at [share.streamlit.io](https://share.streamlit.io) point a new app at `Home.py`. Each visitor supplies their own OpenAI key in the sidebar, so no secrets are required. Note that Community Cloud storage is ephemeral — `study_buddy.db` resets whenever the container recycles, so use the Docker path if durable history matters.
+Create an account, upload a PDF, and the study tools unlock once indexing finishes.
 
-## Project Structure
+## Local development
 
-```
-ai-study-buddy/
-├── Home.py                    # Landing page with feature overview
-├── utils.py                   # Shared utilities (PDF extraction, OpenAI calls)
-├── db.py                      # SQLite persistence + spaced-repetition scheduling
-├── pages/
-│   ├── 1_📝_Summarizer.py    # Smart summary generation
-│   ├── 2_🃏_Flashcards.py    # Flashcard generator with flip UI
-│   ├── 3_❓_Quiz_Me.py       # Quiz generator with auto-scoring
-│   ├── 4_💬_Ask_AI.py        # Interactive AI tutor chat
-│   └── 5_📅_Study_Plan.py    # Spaced-repetition study schedule
-├── tests/                     # pytest suite (db + page rendering)
-├── .github/workflows/ci.yml   # Tests, boot check, Docker build
-├── .streamlit/config.toml     # Theme and server config
-├── Dockerfile
-├── docker-compose.yml
-├── pytest.ini
-├── requirements.txt
-├── requirements-dev.txt
-├── .gitignore
-└── README.md
+Run Postgres in Docker and the two apps on the host, so both reload on save.
+
+```bash
+docker compose up db
 ```
 
-## Usage Examples
+Set up the backend:
 
-1. **Before an exam** — Upload lecture slides PDF → generate quiz → test yourself
-2. **While reading** — Paste textbook section → create flashcards → use spaced repetition
-3. **Confused about a concept** — Upload notes → ask AI tutor to explain with analogies
-4. **Quick review** — Upload notes → get a brief summary of key points
+```bash
+cd backend && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt
+```
+
+Run it:
+
+```bash
+DATABASE_URL=postgresql+psycopg://studybuddy:studybuddy@localhost:5432/studybuddy JWT_SECRET=dev-secret OPENAI_API_KEY=sk-... uvicorn app.main:app --reload
+```
+
+And the frontend:
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+## Tests
+
+```bash
+cd backend && pytest
+```
+
+90 tests covering authentication (hashing, token expiry, identical errors for unknown
+accounts and wrong passwords), document ownership, chunking and retrieval ranking,
+citation mapping, quota accounting, spaced-repetition scheduling, and the full study
+flow with the model stubbed. They run against a real Postgres with pgvector rather than
+an in-memory substitute, so vector queries and constraints are genuinely exercised.
+
+CI additionally typechecks and builds the frontend and builds both images.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | local Postgres | Any Postgres with pgvector — Supabase and Neon both work unchanged |
+| `OPENAI_API_KEY` | — | Required |
+| `JWT_SECRET` | — | Required; at least 32 characters in production |
+| `ENVIRONMENT` | `development` | Set to `production` to enforce startup safety checks |
+| `DAILY_TOKEN_QUOTA` | `200000` | Per-user daily token budget |
+| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated; wildcards rejected in production |
+| `RETRIEVAL_K` | `6` | Passages retrieved per question |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `1000` / `150` | Splitting behaviour |
+
+With `ENVIRONMENT=production` the app refuses to start on a default or short
+`JWT_SECRET`, a missing API key, or wildcard CORS — the misconfigurations that are
+easiest to ship by accident.
+
+## Structure
+
+```
+backend/
+  app/
+    main.py            FastAPI app, CORS, lifespan
+    config.py          Settings and production safety checks
+    models.py          SQLAlchemy models, pgvector column, HNSW index
+    schemas.py         Request and response contracts
+    security.py        bcrypt hashing, JWT encode/decode
+    deps.py            Auth and document-ownership dependencies
+    routers/           auth, documents, chat, cards, study
+    services/
+      ingest.py        Extract, split, embed, store
+      rag.py           Retrieval, citation mapping, JSON recovery
+      generate.py      Cards, quizzes, summaries, plans
+      quota.py         Per-user daily token accounting
+      scheduling.py    Spaced-repetition intervals
+  tests/               90 tests against real Postgres
+frontend/
+  src/
+    app/               Landing, auth, library, document workspace
+    components/        Shell, tabs, citations, markdown
+    lib/               Typed API client, auth context, shared types
+```
+
+## Known limits
+
+Honest about what this is not:
+
+- **Ingestion is synchronous.** A large PDF holds the request open while it embeds. A job
+  queue is the right fix; it is not there yet.
+- **Scanned PDFs need OCR first.** Extraction only reads embedded text, and says so
+  rather than indexing an empty document.
+- **No answer-quality evaluation.** Grounding and citations make answers checkable, but
+  there is no automated measure of how good they are.
+- **Schema is created on startup.** Fine at this size; a real migration tool is the next
+  step before the schema changes under live data.
 
 ## Author
 
