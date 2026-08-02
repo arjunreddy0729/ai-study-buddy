@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: ai-study-buddy-api
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: ENVIRONMENT
+        value: production
+      # Set in the Render dashboard, never committed:
+      #   DATABASE_URL      Supabase session-pooler URI (postgresql+psycopg://...)
+      #   OPENAI_API_KEY    your OpenAI key
+      #   CORS_ORIGINS      your Vercel URL, e.g. https://ai-study-buddy.vercel.app
+      #   INVITE_CODE       any string; makes signup invite-only
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: INVITE_CODE
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GLOBAL_DAILY_TOKEN_QUOTA
+        value: "500000"
+      - key: DAILY_TOKEN_QUOTA
+        value: "100000"
+      - key: SIGNUPS_PER_HOUR_PER_IP
+        value: "3"
