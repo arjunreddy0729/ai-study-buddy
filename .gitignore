@@ -9,6 +9,8 @@ node_modules/
 out/
 
 .env
+.env.*
+!.env.example
 .env.local
 .streamlit/secrets.toml
 *.db
