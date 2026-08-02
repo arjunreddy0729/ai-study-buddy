@@ -33,7 +33,8 @@ def clean_tables():
         conn.execute(
             text(
                 "TRUNCATE users, documents, chunks, cards, quiz_attempts, "
-                "chat_messages, study_plans, token_usage RESTART IDENTITY CASCADE"
+                "chat_messages, study_plans, token_usage, signup_attempts "
+                "RESTART IDENTITY CASCADE"
             )
         )
     yield

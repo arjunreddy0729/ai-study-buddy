@@ -15,6 +15,7 @@ export function AuthForm({ mode }: Props) {
   const { login, signup } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -31,7 +32,9 @@ export function AuthForm({ mode }: Props) {
 
     setBusy(true);
     try {
-      await (isSignup ? signup(email, password) : login(email, password));
+      await (isSignup
+        ? signup(email, password, inviteCode || undefined)
+        : login(email, password));
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "Something went wrong. Try again.",
@@ -90,6 +93,24 @@ export function AuthForm({ mode }: Props) {
                 onChange={(event) => setPassword(event.target.value)}
               />
             </div>
+
+            {isSignup && (
+              <div>
+                <label htmlFor="invite" className="mb-1.5 block text-sm font-medium">
+                  Invite code{" "}
+                  <span className="font-normal text-ink-muted">(if you were given one)</span>
+                </label>
+                <input
+                  id="invite"
+                  type="text"
+                  autoComplete="off"
+                  className="field"
+                  placeholder="Leave blank if the demo is open"
+                  value={inviteCode}
+                  onChange={(event) => setInviteCode(event.target.value)}
+                />
+              </div>
+            )}
 
             <ErrorNote message={error} />
 

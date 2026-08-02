@@ -26,6 +26,9 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:3000}"
       DAILY_TOKEN_QUOTA: ${DAILY_TOKEN_QUOTA:-200000}
+      GLOBAL_DAILY_TOKEN_QUOTA: ${GLOBAL_DAILY_TOKEN_QUOTA:-1000000}
+      INVITE_CODE: "${INVITE_CODE:-}"
+      SIGNUPS_PER_HOUR_PER_IP: ${SIGNUPS_PER_HOUR_PER_IP:-5}
     ports:
       - "8000:8000"
     restart: unless-stopped

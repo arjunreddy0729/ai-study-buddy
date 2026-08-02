@@ -1,7 +1,7 @@
 from datetime import date
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -27,8 +27,26 @@ def quota_snapshot(db: Session, user_id: int, today: date | None = None) -> dict
     return {"used": used, "limit": limit, "remaining": max(0, limit - used)}
 
 
+def tokens_used_today_globally(db: Session, today: date | None = None) -> int:
+    today = today or date.today()
+    total = db.execute(
+        select(func.coalesce(func.sum(TokenUsage.tokens), 0)).where(TokenUsage.day == today)
+    ).scalar_one()
+    return int(total or 0)
+
+
 def enforce_quota(db: Session, user_id: int, today: date | None = None) -> None:
-    """Reject the request if this user has already spent their daily budget."""
+    """Reject the request if either the user's or the site's budget is spent.
+
+    The global ceiling exists because the per-user quota alone cannot bound the
+    bill: N users means N times the budget.
+    """
+    if tokens_used_today_globally(db, today) >= settings.global_daily_token_quota:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "This demo has reached its daily usage limit. Please try again tomorrow.",
+        )
+
     if tokens_used_today(db, user_id, today) >= settings.daily_token_quota:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
