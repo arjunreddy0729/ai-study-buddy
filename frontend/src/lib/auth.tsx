@@ -19,7 +19,7 @@ interface AuthState {
   quota: Quota | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<void>;
+  signup: (email: string, password: string, inviteCode?: string) => Promise<void>;
   logout: () => void;
   refreshQuota: () => Promise<void>;
 }
@@ -77,8 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signup = useCallback(
-    async (email: string, password: string) => {
-      const { access_token } = await api.signup(email, password);
+    async (email: string, password: string, inviteCode?: string) => {
+      const { access_token } = await api.signup(email, password, inviteCode);
       await finish(access_token);
     },
     [finish],

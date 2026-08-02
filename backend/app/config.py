@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     access_token_ttl_minutes: int = 60 * 24 * 7
 
     daily_token_quota: int = 200_000
+    # Ceiling across every user combined. The per-user quota limits one
+    # student; this limits the bill.
+    global_daily_token_quota: int = 1_000_000
+    # When set, signup requires this code. Leave empty to allow open signup.
+    invite_code: str = ""
+    signups_per_hour_per_ip: int = 5
     max_upload_mb: int = 25
     chunk_size: int = 1000
     chunk_overlap: int = 150

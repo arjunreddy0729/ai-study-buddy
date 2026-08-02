@@ -73,10 +73,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  signup: (email: string, password: string) =>
+  signup: (email: string, password: string, inviteCode?: string) =>
     request<{ access_token: string }>("/api/auth/signup", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(inviteCode ? { invite_code: inviteCode } : {}),
+      }),
     }),
 
   login: (email: string, password: string) =>

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,17 +8,28 @@ from app.models import User
 from app.schemas import LoginRequest, QuotaOut, SignupRequest, TokenResponse, UserOut
 from app.security import create_access_token, hash_password, verify_password
 from app.services.quota import quota_snapshot
+from app.services.signup_guard import (
+    check_invite_code,
+    check_signup_rate,
+    client_ip,
+    record_signup_attempt,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def signup(payload: SignupRequest, db: Session = Depends(get_db)):
+def signup(payload: SignupRequest, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    check_invite_code(payload.invite_code)
+    check_signup_rate(db, ip)
+
     email = payload.email.lower()
     existing = db.scalar(select(User).where(User.email == email))
     if existing is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "That email is already registered")
 
+    record_signup_attempt(db, ip)
     user = User(email=email, password_hash=hash_password(payload.password))
     db.add(user)
     db.commit()
