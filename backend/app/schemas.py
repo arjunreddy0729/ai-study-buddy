@@ -47,6 +47,7 @@ class DocumentOut(BaseModel):
 
 
 class Citation(BaseModel):
+    number: int
     chunk_id: int
     page: int
     excerpt: str

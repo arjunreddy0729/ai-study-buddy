@@ -13,6 +13,9 @@ from app.services.llm import get_chat_model, get_embeddings, tokens_from_respons
 
 settings = get_settings()
 
+# [3], and the grouped form models sometimes write instead: [1, 4]
+CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+
 ANSWER_SYSTEM_PROMPT = """You are a patient tutor helping a student understand their own \
 course material.
 
@@ -65,25 +68,26 @@ def format_context(chunks: list[Chunk]) -> str:
 
 
 def build_citations(chunks: list[Chunk], answer: str) -> list[dict]:
-    """Return the cited excerpts, in citation order.
+    """Return the excerpts the answer cites, in the order it cites them.
 
-    Falls back to every retrieved chunk when the model cited nothing, so the
-    student can always see what the answer was grounded in.
+    Each keeps the number it has in the text, so [3] in the answer is source 3
+    in the list. An answer that cites nothing gets no sources: listing passages
+    it never pointed to would make it look better supported than it is.
     """
-    referenced = [int(n) for n in re.findall(r"\[(\d+)\]", answer)]
     seen: list[int] = []
-    for number in referenced:
-        if 1 <= number <= len(chunks) and number not in seen:
-            seen.append(number)
+    for group in CITATION.findall(answer):
+        for number in map(int, group.split(",")):
+            if 1 <= number <= len(chunks) and number not in seen:
+                seen.append(number)
 
-    chosen = seen or list(range(1, len(chunks) + 1))
     return [
         {
+            "number": number,
             "chunk_id": chunks[number - 1].id,
             "page": chunks[number - 1].page,
             "excerpt": chunks[number - 1].content[:400],
         }
-        for number in chosen
+        for number in seen
     ]
 
 

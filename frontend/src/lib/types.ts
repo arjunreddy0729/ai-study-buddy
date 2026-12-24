@@ -22,6 +22,8 @@ export interface Document {
 }
 
 export interface Citation {
+  /** The number used in the answer's text. Chats saved before this was added don't have it. */
+  number?: number;
   chunk_id: number;
   page: number;
   excerpt: string;

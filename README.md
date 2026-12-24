@@ -4,6 +4,8 @@ A retrieval-augmented study assistant. Upload your lecture notes and get answers
 cite the exact passages they came from, flashcards that schedule their own review,
 quizzes drawn from your syllabus, and a revision plan built around your exam date.
 
+**[Live demo](https://ai-study-buddy-three-psi.vercel.app)**
+
 ![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat-square&logo=python)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688?style=flat-square&logo=fastapi)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=nextdotjs)
@@ -252,4 +254,4 @@ Honest about what this is not:
 
 ## Author
 
-**Kadari Arjun Reddy** — [GitHub](https://github.com/arjunreddy0729) · [LinkedIn](https://linkedin.com/in/arjun-reddy-95ba4934a) · [Portfolio](https://portfolio-five-mu-uqg1xqnq7l.vercel.app/)
+**Kadari Arjun Reddy** · [GitHub](https://github.com/arjunreddy0729) · [LinkedIn](https://www.linkedin.com/in/arjunreddykadari) · [Portfolio](https://arjunreddykadari.dev)

@@ -34,7 +34,7 @@ export function Citations({ citations }: { citations: Citation[] }) {
             >
               <div className="mb-1 flex items-center gap-2">
                 <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[10px] font-semibold text-accent-soft">
-                  {index + 1}
+                  {citation.number ?? index + 1}
                 </span>
                 <span className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">
                   Page {citation.page}

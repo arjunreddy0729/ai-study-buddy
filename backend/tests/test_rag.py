@@ -93,26 +93,26 @@ def test_citations_follow_the_numbers_the_model_used():
     chunks = [FakeChunk(10, 1, "first"), FakeChunk(11, 2, "second"), FakeChunk(12, 3, "third")]
     citations = build_citations(chunks, "As shown in [3] and also [1], the answer holds.")
 
+    assert [c["number"] for c in citations] == [3, 1]
     assert [c["chunk_id"] for c in citations] == [12, 10]
     assert [c["page"] for c in citations] == [3, 1]
 
 
 def test_citations_are_deduplicated():
     chunks = [FakeChunk(10, 1, "first"), FakeChunk(11, 2, "second")]
-    citations = build_citations(chunks, "See [1], and again [1], and [2].")
+    citations = build_citations(chunks, "See [1], and again [1], and [1, 2].")
     assert [c["chunk_id"] for c in citations] == [10, 11]
 
 
 def test_out_of_range_citation_numbers_are_ignored():
     chunks = [FakeChunk(10, 1, "first")]
-    citations = build_citations(chunks, "According to [7] this is true.")
+    citations = build_citations(chunks, "According to [7] this is true, and [1] agrees.")
     assert [c["chunk_id"] for c in citations] == [10]
 
 
-def test_an_uncited_answer_still_shows_its_sources():
+def test_an_uncited_answer_lists_no_sources():
     chunks = [FakeChunk(10, 1, "first"), FakeChunk(11, 2, "second")]
-    citations = build_citations(chunks, "No bracketed references at all.")
-    assert len(citations) == 2
+    assert build_citations(chunks, "No bracketed references at all.") == []
 
 
 @pytest.mark.parametrize(
